@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Заявка на расход</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #ffffff);
+    --bg2: var(--tg-theme-secondary-bg-color, #f2f3f5);
+    --text: var(--tg-theme-text-color, #1c1c1e);
+    --hint: var(--tg-theme-hint-color, #8e8e93);
+    --accent: var(--tg-theme-button-color, #2f80ed);
+    --accent-text: var(--tg-theme-button-text-color, #ffffff);
+    --danger: #d93025;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.4 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  main { padding: 14px 16px 110px; max-width: 560px; margin: 0 auto; }
+  .who { color: var(--hint); font-size: 13px; }
+  h1 { font-size: 20px; margin: 2px 0 14px; }
+  .box { background: var(--bg2); border-radius: 12px; padding: 10px 12px; margin-bottom: 14px; font-size: 14px; }
+  label.f { display: block; font-weight: 600; margin: 14px 0 6px; font-size: 14px; }
+  label.f .req { color: var(--danger); }
+  label.f .opt { color: var(--hint); font-weight: 400; }
+  input[type=text], input[type=date], select, textarea {
+    width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid transparent;
+    background: var(--bg2); color: var(--text); font: inherit; outline: none; }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  textarea { min-height: 70px; resize: vertical; }
+  .bad { border-color: var(--danger) !important; }
+  .err { color: var(--danger); font-size: 13px; margin-top: 4px; display: none; }
+  .bad + .err, .seg.bad + .err, .files.bad + .err { display: block; }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; border-radius: 10px; border: 1px solid transparent; }
+  .seg button { flex: 1 1 auto; padding: 10px 8px; border-radius: 10px; border: 0; background: var(--bg2);
+                color: var(--text); font: inherit; cursor: pointer; }
+  .seg button.on { background: var(--accent); color: var(--accent-text); }
+  .row { display: flex; gap: 10px; }
+  .row > div { flex: 1; min-width: 0; }
+  .total { margin-top: 10px; font-size: 15px; }
+  .total b { font-size: 17px; }
+  .files { border-radius: 10px; border: 1px solid transparent; }
+  .add { display: inline-block; padding: 10px 14px; border-radius: 10px; background: var(--bg2);
+         color: var(--accent); cursor: pointer; font-weight: 600; }
+  .add input { display: none; }
+  .list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .fi { position: relative; width: 74px; height: 74px; border-radius: 8px; background: var(--bg2);
+        overflow: hidden; display: flex; align-items: center; justify-content: center;
+        font-size: 11px; text-align: center; color: var(--hint); padding: 4px; word-break: break-all; }
+  .fi img { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
+  .fi .x { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; border-radius: 11px; border: 0;
+           background: rgba(0,0,0,.6); color: #fff; font-size: 14px; line-height: 22px; padding: 0; cursor: pointer; }
+  .hint { color: var(--hint); font-size: 13px; margin-top: 4px; }
+  .hidden { display: none !important; }
+  #send { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+          background: var(--bg); box-shadow: 0 -1px 0 rgba(0,0,0,.08); }
+  #send button { width: 100%; max-width: 528px; display: block; margin: 0 auto; padding: 14px; border: 0;
+                 border-radius: 12px; background: var(--accent); color: var(--accent-text); font: 600 16px/1 inherit;
+                 font-family: inherit; cursor: pointer; }
+  #send button:disabled { opacity: .6; }
+  #screen { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center;
+            justify-content: center; text-align: center; padding: 30px; font-size: 16px; z-index: 10; }
+  #screen .big { font-size: 46px; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<div id="screen"><div><div class="big">⏳</div>Загрузка…</div></div>
+
+<main id="app" class="hidden">
+  <div class="who" id="who"></div>
+  <h1 id="title">Заявка на расход</h1>
+
+  <label class="f">Вид заявки <span class="req">*</span></label>
+  <div class="seg" id="kind"></div><div class="err">Выберите вид заявки</div>
+
+  <div id="articleWrap">
+    <label class="f" for="article">Статья <span class="req">*</span></label>
+    <select id="article"></select><div class="err">Выберите статью</div>
+  </div>
+
+  <label class="f" for="analytic">Аналитика <span class="req">*</span></label>
+  <select id="analytic"></select><div class="err">Выберите аналитику</div>
+
+  <label class="f" for="item" id="itemLabel">Что приобретаем <span class="req">*</span></label>
+  <textarea id="item" placeholder="Название, описание; несколько позиций — перечислите"></textarea>
+  <div class="err">Заполните поле</div>
+
+  <label class="f" for="purpose">Цель <span class="req">*</span></label>
+  <input type="text" id="purpose" placeholder="Для чего и для какого филиала / проекта"><div class="err">Заполните поле</div>
+
+  <!-- ===== покупка товара / услуги ===== -->
+  <div id="buy">
+    <label class="f">Валюта <span class="req">*</span></label>
+    <div class="seg" id="currency"></div><div class="err">Выберите валюту</div>
+
+    <div class="row">
+      <div>
+        <label class="f" for="qty">Количество <span class="req">*</span></label>
+        <input type="text" id="qty" inputmode="decimal" placeholder="1"><div class="err">Введите число</div>
+      </div>
+      <div>
+        <label class="f" for="price">Цена за ед. <span class="req">*</span></label>
+        <input type="text" id="price" inputmode="decimal" placeholder="0"><div class="err">Введите число</div>
+      </div>
+    </div>
+    <div class="total" id="total"></div>
+
+    <label class="f">Оплата сейчас <span class="req">*</span></label>
+    <div class="seg" id="payPart"></div><div class="err">Выберите</div>
+    <div id="payNowWrap" class="hidden">
+      <label class="f" for="payNow">Сумма к оплате сейчас <span class="req">*</span></label>
+      <input type="text" id="payNow" inputmode="decimal"><div class="err" id="payNowErr">Введите сумму меньше итога</div>
+    </div>
+
+    <label class="f">Способ оплаты <span class="req">*</span></label>
+    <div class="seg" id="payMethod"></div><div class="err">Выберите способ оплаты</div>
+    <div id="cardWrap" class="hidden">
+      <label class="f" for="cardInfo">Карта получателя <span class="req">*</span></label>
+      <input type="text" id="cardInfo" placeholder="Номер карты и ФИО получателя"><div class="err">Заполните поле</div>
+    </div>
+
+    <label class="f" for="supplier">Поставщик <span class="req">*</span></label>
+    <input type="text" id="supplier" placeholder="Название компании или имя"><div class="err">Заполните поле</div>
+
+    <label class="f" for="supplierContact">Контакт поставщика <span class="req">*</span></label>
+    <input type="text" id="supplierContact" placeholder="Телефон или @username"><div class="err">Заполните поле</div>
+
+    <label class="f">Скрин с поставщиком <span class="req">*</span></label>
+    <div class="files" id="f_supplier"></div><div class="err">Добавьте хотя бы один скрин</div>
+    <div class="hint">Где поставщик подтверждает количество, цену и сумму.</div>
+
+    <label class="f" for="deadline" id="deadlineLabel">Срок поставки <span class="opt">(по желанию)</span></label>
+    <input type="text" id="deadline" placeholder="Дата или «3 дня»">
+  </div>
+
+  <!-- ===== внутреннее списание ===== -->
+  <div id="wo" class="hidden">
+    <div class="row">
+      <div>
+        <label class="f" for="docNumber">№ документа <span class="req">*</span></label>
+        <input type="text" id="docNumber" placeholder="000-2465"><div class="err">Заполните номер</div>
+      </div>
+      <div>
+        <label class="f" for="docDate">Дата документа <span class="req">*</span></label>
+        <input type="date" id="docDate"><div class="err">Укажите дату</div>
+      </div>
+    </div>
+    <label class="f">Скрин / файл документа списания из ERP <span class="req">*</span></label>
+    <div class="files" id="f_writeoff"></div><div class="err">Добавьте скрин или файл документа</div>
+  </div>
+
+  <label class="f">Фото / файлы <span class="opt">(по желанию)</span></label>
+  <div class="files" id="f_extra"></div>
+  <div class="hint">Фото товара или образца, КП, макет.</div>
+</main>
+
+<div id="send" class="hidden"><button id="sendBtn">Отправить заявку</button></div>
+
+<script>
+// Адрес веб-приложения Google Apps Script (Развертывание → URL веб-приложения).
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz6Sh_vlNBA3l5kUFxyiqO9pR7h5hLQUKsFNtsGu_rn8MLrmppi5PWDO_2GfX04MhKsZQ/exec";
+
+const tg = window.Telegram && Telegram.WebApp;
+const $ = id => document.getElementById(id);
+const KINDS = [["goods", "📦 Товар"], ["service", "🛠 Услуга"], ["writeoff", "📤 Списание"]];
+const S = { kind: null, currency: "UZS", payPart: "full", payMethod: null,
+            files: { supplier: [], writeoff: [], extra: [] } };
+let CFG = null, DIR = null;
+
+function screen(icon, text) {
+  $("screen").innerHTML = `<div><div class="big">${icon}</div>${text}</div>`;
+  $("screen").classList.remove("hidden");
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const num = s => { const v = parseFloat(String(s || "").replace(/\s/g, "").replace(",", ".")); return isFinite(v) && v > 0 ? v : null; };
+const money = (v, cur) => (Math.round(v * 100) / 100).toLocaleString("ru-RU").replace(/,/g, ".") + (cur === "USD" ? " $" : " сум");
+
+function seg(id, items, key, onChange) {
+  const el = $(id);
+  el.innerHTML = "";
+  items.forEach(([val, lab]) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = lab; b.dataset.v = val;
+    if (S[key] === val) b.classList.add("on");
+    b.onclick = () => { S[key] = val; [...el.children].forEach(x => x.classList.toggle("on", x.dataset.v === val));
+                        el.classList.remove("bad"); onChange && onChange(); };
+    el.appendChild(b);
+  });
+}
+
+function fillSelect(sel, values, placeholder) {
+  const cur = sel.value;
+  sel.innerHTML = `<option value="">— ${placeholder} —</option>` +
+    values.map(v => `<option${v === cur ? " selected" : ""}>${esc(v)}</option>`).join("");
+}
+
+function refresh() {
+  const wo = S.kind === "writeoff";
+  $("buy").classList.toggle("hidden", wo);
+  $("wo").classList.toggle("hidden", !wo);
+  $("itemLabel").innerHTML = (wo ? "Что списываем" : "Что приобретаем") + ' <span class="req">*</span>';
+  $("item").placeholder = wo ? "Товар / образцы, наименования" : "Название, описание; несколько позиций — перечислите";
+  $("deadlineLabel").innerHTML = (S.kind === "service" ? "Срок выполнения" : "Срок поставки") +
+                                 ' <span class="opt">(по желанию)</span>';
+  $("payNowWrap").classList.toggle("hidden", S.payPart !== "part");
+  $("cardWrap").classList.toggle("hidden", S.payMethod !== "На карту");
+  const q = num($("qty").value), p = num($("price").value);
+  $("total").innerHTML = q && p ? `Итого: <b>${money(q * p, S.currency)}</b>` : "";
+}
+
+// ---------- файлы ----------
+function compress(file) {
+  return new Promise(resolve => {
+    if (!file.type.startsWith("image/") || file.type === "image/gif") return resolve(null);
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+    img.src = url;
+  });
+}
+const readB64 = file => new Promise((res, rej) => {
+  const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file);
+});
+
+function filesBox(cat) {
+  const box = $("f_" + cat);
+  box.innerHTML = `<label class="add">＋ Добавить<input type="file" multiple
+                   accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx"></label><div class="list"></div>`;
+  box.querySelector("input").onchange = async e => {
+    for (const f of e.target.files) {
+      if (f.size > 15 * 1024 * 1024) { tg && tg.showAlert ? tg.showAlert(`Файл «${f.name}» больше 15 МБ`) : alert("Файл больше 15 МБ"); continue; }
+      const jpeg = await compress(f);
+      const dataUrl = jpeg || await readB64(f);
+      S.files[cat].push({ cat, name: jpeg ? f.name.replace(/\.\w+$/, "") + ".jpg" : f.name,
+                          mime: jpeg ? "image/jpeg" : (f.type || "application/octet-stream"),
+                          b64: dataUrl.split(",")[1], preview: f.type.startsWith("image/") ? dataUrl : null });
+    }
+    e.target.value = "";
+    box.classList.remove("bad");
+    drawFiles(cat);
+  };
+}
+function drawFiles(cat) {
+  const list = $("f_" + cat).querySelector(".list");
+  list.innerHTML = "";
+  S.files[cat].forEach((f, i) => {
+    const d = document.createElement("div");
+    d.className = "fi";
+    d.innerHTML = (f.preview ? `<img src="${f.preview}">` : esc(f.name)) + '<button class="x" type="button">×</button>';
+    d.querySelector(".x").onclick = () => { S.files[cat].splice(i, 1); drawFiles(cat); };
+    list.appendChild(d);
+  });
+}
+
+// ---------- проверка и отправка ----------
+function mark(el, bad) { el.classList.toggle("bad", bad); return bad; }
+
+function validate() {
+  let bad = [];
+  const need = (id, ok) => { if (mark($(id), !ok)) bad.push(id); };
+  need("kind", !!S.kind);
+  if (!$("articleWrap").classList.contains("hidden")) need("article", !!$("article").value);
+  need("analytic", !!$("analytic").value);
+  need("item", $("item").value.trim().length >= 2);
+  need("purpose", $("purpose").value.trim().length >= 2);
+  if (S.kind && S.kind !== "writeoff") {
+    need("qty", !!num($("qty").value));
+    need("price", !!num($("price").value));
+    if (S.payPart === "part") {
+      const t = (num($("qty").value) || 0) * (num($("price").value) || 0), pn = num($("payNow").value);
+      need("payNow", !!pn && pn < t);
+    }
+    need("payMethod", !!S.payMethod);
+    if (S.payMethod === "На карту") need("cardInfo", $("cardInfo").value.trim().length >= 4);
+    need("supplier", $("supplier").value.trim().length >= 2);
+    need("supplierContact", $("supplierContact").value.trim().length >= 3);
+    need("f_supplier", S.files.supplier.length > 0);
+  }
+  if (S.kind === "writeoff") {
+    need("docNumber", $("docNumber").value.trim().length >= 1);
+    need("docDate", !!$("docDate").value);
+    need("f_writeoff", S.files.writeoff.length > 0);
+  }
+  if (bad.length) $(bad[0]).scrollIntoView({ behavior: "smooth", block: "center" });
+  return !bad.length;
+}
+
+function collect() {
+  const wo = S.kind === "writeoff";
+  const f = { direction: DIR, kind: S.kind, article: $("article").value, analytic: $("analytic").value,
+              item: $("item").value.trim(), purpose: $("purpose").value.trim() };
+  if (wo) {
+    const [y, m, d] = $("docDate").value.split("-");
+    Object.assign(f, { doc_number: $("docNumber").value.trim(), doc_date: `${d}.${m}.${y}` });
+  } else {
+    Object.assign(f, { currency: S.currency, qty: num($("qty").value), price: num($("price").value),
+                       pay_part: S.payPart, pay_now: S.payPart === "part" ? num($("payNow").value) : null,
+                       pay_method: S.payMethod, card_info: S.payMethod === "На карту" ? $("cardInfo").value.trim() : null,
+                       supplier: $("supplier").value.trim(), supplier_contact: $("supplierContact").value.trim(),
+                       deadline: $("deadline").value.trim() || null });
+  }
+  const cats = wo ? ["writeoff", "extra"] : ["supplier", "extra"];
+  const files = cats.flatMap(c => S.files[c]).map(({ cat, name, mime, b64 }) => ({ cat, name, mime, b64 }));
+  return { form: f, files };
+}
+
+async function send() {
+  if (!validate()) { tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("error"); return; }
+  const btn = $("sendBtn");
+  btn.disabled = true; btn.textContent = "Отправляю…";
+  try {
+    const { form, files } = collect();
+    const r = await fetch(SCRIPT_URL, { method: "POST",
+      body: JSON.stringify({ action: "submit", initData: tg.initData, form, files }) });
+    const res = await r.json();
+    if (!res.ok) throw new Error(res.error || "ошибка");
+    tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("success");
+    screen("✅", "Заявка отправлена.<br>Через несколько секунд она появится в группе.");
+    setTimeout(() => tg.close(), 2500);
+  } catch (e) {
+    btn.disabled = false; btn.textContent = "Отправить заявку";
+    tg.showAlert ? tg.showAlert("Не удалось отправить: " + e.message + ". Попробуйте ещё раз.") : alert(e.message);
+  }
+}
+
+// ---------- старт ----------
+async function start() {
+  if (!tg || !tg.initData) return screen("ℹ️", "Откройте форму из Telegram — кнопкой «Новая заявка» в группе.");
+  tg.ready(); tg.expand();
+  DIR = (tg.initDataUnsafe.start_param || "").toUpperCase();
+  try {
+    CFG = await (await fetch(SCRIPT_URL + "?action=config")).json();
+  } catch (e) {
+    return screen("⚠️", "Не удалось загрузить справочники. Проверьте интернет и откройте форму ещё раз.");
+  }
+  const dc = CFG.directions && CFG.directions[DIR];
+  if (!dc) return screen("⚠️", "Неизвестное направление. Откройте форму кнопкой в группе своего направления.");
+
+  const u = tg.initDataUnsafe.user || {};
+  $("who").textContent = [u.first_name, u.last_name].filter(Boolean).join(" ") + (u.username ? " · @" + u.username : "");
+  $("title").textContent = "Заявка · " + dc.name;
+
+  seg("kind", KINDS, "kind", refresh);
+  seg("currency", [["UZS", "🇺🇿 Сум"], ["USD", "💵 USD"]], "currency", refresh);
+  seg("payPart", [["full", "100%"], ["part", "Частично"]], "payPart", refresh);
+  seg("payMethod", [["Наличные", "💵 Наличные"], ["На карту", "💳 На карту"], ["Перечисление", "🏦 Перечисление"]],
+      "payMethod", refresh);
+
+  const arts = dc.articles.map(a => a.name);
+  fillSelect($("article"), arts, "выберите");
+  if (arts.length === 1) { $("article").value = arts[0]; $("articleWrap").classList.add("hidden"); }
+  const setAnalytics = () => {
+    const a = dc.articles.find(x => x.name === $("article").value);
+    fillSelect($("analytic"), a ? a.analytics : [], a ? "выберите" : "сначала статья");
+  };
+  $("article").onchange = () => { $("article").classList.remove("bad"); setAnalytics(); };
+  setAnalytics();
+
+  ["supplier", "writeoff", "extra"].forEach(filesBox);
+  document.querySelectorAll("input[type=text], input[type=date], textarea, select").forEach(el =>
+    el.addEventListener("input", () => { el.classList.remove("bad"); refresh(); }));
+  $("sendBtn").onclick = send;
+  refresh();
+  $("screen").classList.add("hidden");
+  $("app").classList.remove("hidden");
+  $("send").classList.remove("hidden");
+}
+start();
+</script>
+</body>
+</html>
