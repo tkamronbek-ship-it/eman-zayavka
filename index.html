@@ -156,6 +156,16 @@
   <div class="hint">Фото товара или образца, КП, макет.</div>
 </main>
 
+<!-- ===== приход товара по заявке (кнопка «Отправить приход» в группе) ===== -->
+<main id="rc" class="hidden">
+  <div class="who" id="rcWho"></div>
+  <h1 id="rcTitle">Приход товара</h1>
+  <div class="box">Приложите скрин из ERP: <b>приобретение (приход)</b> или список принятых товаров.
+    Скрины уйдут в группу ответом на карточку заявки, заявка закроется.</div>
+  <label class="f">Скрин прихода из ERP <span class="req">*</span></label>
+  <div class="files" id="f_erp"></div><div class="err">Добавьте хотя бы один скрин</div>
+</main>
+
 <div id="send" class="hidden"><button id="sendBtn">Отправить заявку</button></div>
 
 <script>
@@ -166,7 +176,7 @@ const tg = window.Telegram && Telegram.WebApp;
 const $ = id => document.getElementById(id);
 const KINDS = [["goods", "📦 Товар"], ["service", "🛠 Услуга"], ["writeoff", "📤 Списание"]];
 const S = { kind: null, currency: "UZS", payPart: "full", payMethod: null,
-            files: { supplier: [], writeoff: [], extra: [] } };
+            files: { supplier: [], writeoff: [], extra: [], erp: [] } };
 let CFG = null, DIR = null;
 
 function screen(icon, text) {
@@ -332,10 +342,47 @@ async function send() {
   }
 }
 
+// ---------- приход товара ----------
+async function sendReceipt(rid) {
+  if (!S.files.erp.length) {
+    mark($("f_erp"), true); tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("error"); return;
+  }
+  const btn = $("sendBtn");
+  btn.disabled = true; btn.textContent = "Отправляю…";
+  try {
+    const files = S.files.erp.map(({ cat, name, mime, b64 }) => ({ cat, name, mime, b64 }));
+    const r = await fetch(SCRIPT_URL, { method: "POST",
+      body: JSON.stringify({ action: "submit", initData: tg.initData, form: { mode: "receipt", rid }, files }) });
+    const res = await r.json();
+    if (!res.ok) throw new Error(res.error || "ошибка");
+    tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("success");
+    screen("✅", "Приход отправлен.<br>Через несколько секунд скрины появятся в группе под заявкой.");
+    setTimeout(() => tg.close(), 2500);
+  } catch (e) {
+    btn.disabled = false; btn.textContent = "Отправить приход";
+    tg.showAlert ? tg.showAlert("Не удалось отправить: " + e.message + ". Попробуйте ещё раз.") : alert(e.message);
+  }
+}
+
+function startReceipt(m) {
+  const [, rid, number] = m;
+  const u = tg.initDataUnsafe.user || {};
+  $("rcWho").textContent = [u.first_name, u.last_name].filter(Boolean).join(" ") + (u.username ? " · @" + u.username : "");
+  $("rcTitle").textContent = "Приход по заявке " + number;
+  filesBox("erp");
+  $("sendBtn").textContent = "Отправить приход";
+  $("sendBtn").onclick = () => sendReceipt(rid);
+  $("screen").classList.add("hidden");
+  $("rc").classList.remove("hidden");
+  $("send").classList.remove("hidden");
+}
+
 // ---------- старт ----------
 async function start() {
   if (!tg || !tg.initData) return screen("ℹ️", "Откройте форму из Telegram — кнопкой «Новая заявка» в группе.");
   tg.ready(); tg.expand();
+  const rcm = (tg.initDataUnsafe.start_param || "").match(/^rc_(\d+)_([A-Za-z0-9-]+)$/);
+  if (rcm) return startReceipt(rcm);
   DIR = (tg.initDataUnsafe.start_param || "").toUpperCase();
   try {
     CFG = await (await fetch(SCRIPT_URL + "?action=config")).json();
