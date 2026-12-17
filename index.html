@@ -63,6 +63,14 @@
   #screen { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center;
             justify-content: center; text-align: center; padding: 30px; font-size: 16px; z-index: 10; }
   #screen .big { font-size: 46px; margin-bottom: 10px; }
+  .pos { background: var(--bg2); border-radius: 12px; padding: 10px; margin-bottom: 8px; }
+  .pos .ph { display: flex; justify-content: space-between; align-items: center; font-size: 13px;
+             color: var(--hint); margin-bottom: 6px; }
+  .pos .del { border: 0; background: none; font-size: 18px; cursor: pointer; padding: 0 4px; }
+  .pos input[type=text] { background: var(--bg); }
+  .pos .row { margin-top: 8px; }
+  .pos .sum { font-size: 13px; color: var(--hint); margin-top: 6px; text-align: right; }
+  button.add { border: 0; font: inherit; font-weight: 600; margin-top: 2px; }
 </style>
 </head>
 <body>
@@ -83,19 +91,24 @@
   <label class="f" for="analytic">Аналитика <span class="req">*</span></label>
   <select id="analytic"></select><div class="err">Выберите аналитику</div>
 
-  <label class="f" for="item" id="itemLabel">Что приобретаем <span class="req">*</span></label>
-  <textarea id="item" placeholder="Название, описание; несколько позиций — перечислите"></textarea>
+  <label class="f" for="purpose">Описание и цель <span class="req">*</span></label>
+  <textarea id="purpose" placeholder="Что и для чего, для какого филиала / проекта"></textarea>
   <div class="err">Заполните поле</div>
-
-  <label class="f" for="purpose">Цель <span class="req">*</span></label>
-  <input type="text" id="purpose" placeholder="Для чего и для какого филиала / проекта"><div class="err">Заполните поле</div>
 
   <!-- ===== покупка товара / услуги ===== -->
   <div id="buy">
     <label class="f">Валюта <span class="req">*</span></label>
     <div class="seg" id="currency"></div><div class="err">Выберите валюту</div>
 
-    <div class="row">
+    <!-- товар: несколько позиций -->
+    <div id="posWrap">
+      <label class="f">Позиции <span class="req">*</span></label>
+      <div id="pos"></div>
+      <button type="button" class="add" id="addPos">➕ Добавить позицию</button>
+    </div>
+
+    <!-- услуга: количество и цена -->
+    <div class="row" id="qpWrap">
       <div>
         <label class="f" for="qty">Количество <span class="req">*</span></label>
         <input type="text" id="qty" inputmode="decimal" placeholder="1"><div class="err">Введите число</div>
@@ -206,18 +219,49 @@ function fillSelect(sel, values, placeholder) {
     values.map(v => `<option${v === cur ? " selected" : ""}>${esc(v)}</option>`).join("");
 }
 
+// ---------- позиции товара ----------
+function addPos() {
+  const d = document.createElement("div");
+  d.className = "pos";
+  d.innerHTML = `<div class="ph"><span class="pn"></span><button type="button" class="del" title="Удалить">🗑</button></div>
+    <input type="text" class="pname" placeholder="Наименование товара"><div class="err">Введите наименование</div>
+    <div class="row">
+      <div><input type="text" class="pqty" inputmode="decimal" placeholder="Кол-во"><div class="err">Введите число</div></div>
+      <div><input type="text" class="pprice" inputmode="decimal" placeholder="Цена за ед."><div class="err">Введите число</div></div>
+    </div><div class="sum"></div>`;
+  d.querySelectorAll("input").forEach(el => el.addEventListener("input", () => { el.classList.remove("bad"); refresh(); }));
+  d.querySelector(".del").onclick = () => { if ($("pos").children.length > 1) { d.remove(); refresh(); } };
+  $("pos").appendChild(d);
+  refresh();
+  return d;
+}
+const posRows = () => [...$("pos").children].map(d => ({ el: d, name: d.querySelector(".pname").value.trim(),
+  qty: num(d.querySelector(".pqty").value), price: num(d.querySelector(".pprice").value) }));
+function totalSum() {
+  if (S.kind === "goods") return posRows().reduce((s, r) => s + (r.qty && r.price ? r.qty * r.price : 0), 0);
+  const q = num($("qty").value), p = num($("price").value);
+  return q && p ? q * p : 0;
+}
+
 function refresh() {
-  const wo = S.kind === "writeoff";
+  const wo = S.kind === "writeoff", goods = S.kind === "goods";
   $("buy").classList.toggle("hidden", wo);
   $("wo").classList.toggle("hidden", !wo);
-  $("itemLabel").innerHTML = (wo ? "Что списываем" : "Что приобретаем") + ' <span class="req">*</span>';
-  $("item").placeholder = wo ? "Товар / образцы, наименования" : "Название, описание; несколько позиций — перечислите";
+  $("posWrap").classList.toggle("hidden", !goods);
+  $("qpWrap").classList.toggle("hidden", goods);
   $("deadlineLabel").innerHTML = (S.kind === "service" ? "Срок выполнения" : "Срок поставки") +
                                  ' <span class="opt">(по желанию)</span>';
   $("payNowWrap").classList.toggle("hidden", S.payPart !== "part");
   $("cardWrap").classList.toggle("hidden", S.payMethod !== "На карту");
-  const q = num($("qty").value), p = num($("price").value);
-  $("total").innerHTML = q && p ? `Итого: <b>${money(q * p, S.currency)}</b>` : "";
+  const rows = [...$("pos").children];
+  rows.forEach((d, i) => {
+    d.querySelector(".pn").textContent = "Позиция " + (i + 1);
+    d.querySelector(".del").classList.toggle("hidden", rows.length < 2);
+    const q = num(d.querySelector(".pqty").value), p = num(d.querySelector(".pprice").value);
+    d.querySelector(".sum").textContent = q && p ? "= " + money(q * p, S.currency) : "";
+  });
+  const t = totalSum();
+  $("total").innerHTML = t ? `Итого: <b>${money(t, S.currency)}</b>` : "";
 }
 
 // ---------- файлы ----------
@@ -280,13 +324,19 @@ function validate() {
   need("kind", !!S.kind);
   if (!$("articleWrap").classList.contains("hidden")) need("article", !!$("article").value);
   need("analytic", !!$("analytic").value);
-  need("item", $("item").value.trim().length >= 2);
   need("purpose", $("purpose").value.trim().length >= 2);
-  if (S.kind && S.kind !== "writeoff") {
+  if (S.kind === "goods") {
+    posRows().forEach(r => {
+      const chk = (cls, ok) => { const el = r.el.querySelector(cls); if (mark(el, !ok)) bad.push(el); };
+      chk(".pname", r.name.length >= 2); chk(".pqty", !!r.qty); chk(".pprice", !!r.price);
+    });
+  } else if (S.kind === "service") {
     need("qty", !!num($("qty").value));
     need("price", !!num($("price").value));
+  }
+  if (S.kind && S.kind !== "writeoff") {
     if (S.payPart === "part") {
-      const t = (num($("qty").value) || 0) * (num($("price").value) || 0), pn = num($("payNow").value);
+      const t = totalSum(), pn = num($("payNow").value);
       need("payNow", !!pn && pn < t);
     }
     need("payMethod", !!S.payMethod);
@@ -300,19 +350,21 @@ function validate() {
     need("docDate", !!$("docDate").value);
     need("f_writeoff", S.files.writeoff.length > 0);
   }
-  if (bad.length) $(bad[0]).scrollIntoView({ behavior: "smooth", block: "center" });
+  if (bad.length) (typeof bad[0] === "string" ? $(bad[0]) : bad[0]).scrollIntoView({ behavior: "smooth", block: "center" });
   return !bad.length;
 }
 
 function collect() {
   const wo = S.kind === "writeoff";
   const f = { direction: DIR, kind: S.kind, article: $("article").value, analytic: $("analytic").value,
-              item: $("item").value.trim(), purpose: $("purpose").value.trim() };
+              purpose: $("purpose").value.trim() };
   if (wo) {
     const [y, m, d] = $("docDate").value.split("-");
     Object.assign(f, { doc_number: $("docNumber").value.trim(), doc_date: `${d}.${m}.${y}` });
   } else {
-    Object.assign(f, { currency: S.currency, qty: num($("qty").value), price: num($("price").value),
+    if (S.kind === "goods") f.items = posRows().map(({ name, qty, price }) => ({ name, qty, price }));
+    else Object.assign(f, { qty: num($("qty").value), price: num($("price").value) });
+    Object.assign(f, { currency: S.currency,
                        pay_part: S.payPart, pay_now: S.payPart === "part" ? num($("payNow").value) : null,
                        pay_method: S.payMethod, card_info: S.payMethod === "На карту" ? $("cardInfo").value.trim() : null,
                        supplier: $("supplier").value.trim(), supplier_contact: $("supplierContact").value.trim(),
@@ -413,6 +465,8 @@ async function start() {
   setAnalytics();
 
   ["supplier", "writeoff", "extra"].forEach(filesBox);
+  $("addPos").onclick = () => addPos().querySelector(".pname").focus();
+  addPos();
   document.querySelectorAll("input[type=text], input[type=date], textarea, select").forEach(el =>
     el.addEventListener("input", () => { el.classList.remove("bad"); refresh(); }));
   $("sendBtn").onclick = send;
