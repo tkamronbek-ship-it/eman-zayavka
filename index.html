@@ -140,9 +140,10 @@
     <label class="f" for="supplierContact">Контакт поставщика <span class="req">*</span></label>
     <input type="text" id="supplierContact" placeholder="Телефон или @username"><div class="err">Заполните поле</div>
 
-    <label class="f">Скрин с поставщиком <span class="req">*</span></label>
-    <div class="files" id="f_supplier"></div><div class="err">Добавьте хотя бы один скрин</div>
-    <div class="hint">Где поставщик подтверждает количество, цену и сумму.</div>
+    <label class="f" style="font-size:15px">Скрин с поставщиком <span class="req">* обязательно</span></label>
+    <div class="files" id="f_supplier"></div><div class="err">Добавьте хотя бы один скрин с поставщиком</div>
+    <div class="hint">Скрин, где поставщик подтверждает количество, цену и сумму.
+      Сюда же можно добавить фото товара или образца, КП, макет.</div>
 
     <label class="f" for="deadline" id="deadlineLabel">Срок поставки <span class="opt">(по желанию)</span></label>
     <input type="text" id="deadline" placeholder="Дата или «3 дня»">
@@ -162,11 +163,11 @@
     </div>
     <label class="f">Скрин / файл документа списания из ERP <span class="req">*</span></label>
     <div class="files" id="f_writeoff"></div><div class="err">Добавьте скрин или файл документа</div>
-  </div>
 
-  <label class="f">Фото / файлы <span class="opt">(по желанию)</span></label>
-  <div class="files" id="f_extra"></div>
-  <div class="hint">Фото товара или образца, КП, макет.</div>
+    <label class="f">Фото / файлы <span class="opt">(по желанию)</span></label>
+    <div class="files" id="f_extra"></div>
+    <div class="hint">Фото товара или образцов.</div>
+  </div>
 </main>
 
 <!-- ===== приход товара по заявке (кнопка «Отправить приход» в группе) ===== -->
@@ -370,7 +371,7 @@ function collect() {
                        supplier: $("supplier").value.trim(), supplier_contact: $("supplierContact").value.trim(),
                        deadline: $("deadline").value.trim() || null });
   }
-  const cats = wo ? ["writeoff", "extra"] : ["supplier", "extra"];
+  const cats = wo ? ["writeoff", "extra"] : ["supplier"];
   const files = cats.flatMap(c => S.files[c]).map(({ cat, name, mime, b64 }) => ({ cat, name, mime, b64 }));
   return { form: f, files };
 }
